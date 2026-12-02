@@ -106,7 +106,41 @@ class CsvController extends Controller
             ];
         }
 
-        // Return both $data (for the table) and $charts (for the graphs) to Blade
-        return view('csv-upload', compact('data', 'charts'));
+        // Group all parsed rows by AggregateDate so we can sum daily Good Sample and Bad Sample
+        $groupedByDate = collect($data)->groupBy(function ($row) {
+            return trim((string) $row['AggregateDate']);
+        });
+
+        // Extract unique dates for the X-axis
+        $sampleDates = $groupedByDate->keys()->values();
+
+        // Sum Good Sample and Bad Sample for each date
+        $dailyGoodSamples = $groupedByDate->map(function ($rowsForDate) {
+            return round((float) $rowsForDate->sum('Good Sample'), 2);
+        })->values();
+
+        $dailyBadSamples = $groupedByDate->map(function ($rowsForDate) {
+            return round((float) $rowsForDate->sum('Bad Sample'), 2);
+        })->values();
+
+        // Structure data for a grouped bar chart in Chart.js
+        $sampleChart = [
+            'labels'   => $sampleDates,
+            'datasets' => [
+                [
+                    'label' => 'Good Sample',
+                    'data'  => $dailyGoodSamples,
+                ],
+                [
+                    'label' => 'Bad Sample',
+                    'data'  => $dailyBadSamples,
+                ],
+            ],
+        ];
+
+        // Pass $data, $charts, and $sampleChart to the Blade view
+        return view('csv-upload', compact('data', 'charts', 'sampleChart'));
+
+        
     }
-}
+}   

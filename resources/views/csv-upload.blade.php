@@ -5,10 +5,10 @@
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
 
-    <title>CSV Upload</title>
+    <title>CSV Upload & Analytics</title>
 
     <style>
-        /* Universal reset */
+        /* Universal reset for consistent spacing and box sizing */
         * {
             margin: 0;
             padding: 0;
@@ -113,9 +113,9 @@
             margin-top: 15px;
         }
 
-        /* Single scrollable div keeping the table compact on the page */
+        /* Single scrollable div so long CSV previews stay compact on the page */
         .table-scroll-box {
-            max-height: 450px;
+            max-height: 350px;
             overflow: auto;
             border: 1px solid #e2e8f0;
             border-radius: 10px;
@@ -128,7 +128,7 @@
             margin-top: 0;
         }
 
-        /* Keep header row pinned while scrolling inside the div */
+        /* Pin column headers at the top while scrolling inside the table div */
         .table-scroll-box thead th {
             position: sticky;
             top: 0;
@@ -249,18 +249,31 @@
                 @foreach(['cellular' => 'Cellular Leader by Day', 'lte' => 'LTE Leader by Day', '5g' => '5G Leader by Day'] as $techKey => $title)
                     <div>
                         <h3>{{ $title }}</h3>
-                        <canvas id="chart-{{ $techKey }}" height="95"></canvas>
+                        <canvas id="chart-{{ $techKey }}"></canvas>
                     </div>
                 @endforeach
             </div>
         </div>
     @endif
 
+    <!-- DAILY GOOD SAMPLE (LINE) VS. BAD SAMPLE (BAR) GRAPH -->
+    @if(!empty($sampleChart) && !empty($sampleChart['labels']))
+        <div class="chart-container">
+            <h2>Daily Good Sample vs. Bad Sample</h2>
+            <p class="subtitle">Daily Good Sample (line) compared against daily Bad Sample (bar) across dates.</p>
+
+            <canvas id="dailySampleChart"></canvas>
+        </div>
+    @endif
+
 </div>
 
-@if(!empty($charts))
-    {{-- Load Chart.js library --}}
+{{-- Load Chart.js once if either chart group is present --}}
+@if(!empty($charts) || (!empty($sampleChart) && !empty($sampleChart['labels'])))
     <script src="https://cdn.jsdelivr.net/npm/chart.js"></script>
+@endif
+
+@if(!empty($charts))
     <script>
         // Convert PHP $charts array into a JS object
         const chartsData = @json($charts);
@@ -283,8 +296,9 @@
                 },
                 options: {
                     responsive: true,
+                    aspectRatio: 2.2,        // Gives taller vertical room than Chart.js default (2)
                     interaction: {
-                        mode: 'index',     // Show all 3 providers for the hovered date
+                        mode: 'index',       // Show all 3 providers for the hovered date
                         intersect: false
                     },
                     plugins: {
@@ -305,6 +319,8 @@
                     },
                     scales: {
                         y: {
+                            suggestedMin: 60,        // Keeps consistency differences readable
+                            suggestedMax: 100,
                             title: {
                                 display: true,
                                 text: 'Consistency (%)'
@@ -314,6 +330,85 @@
                 }
             });
         });
+    </script>
+@endif
+
+@if(!empty($sampleChart) && !empty($sampleChart['labels']))
+    <script>
+        // Convert PHP $sampleChart array into a JS object
+        const samplePayload = @json($sampleChart);
+        const sampleCtx = document.getElementById('dailySampleChart');
+
+        if (sampleCtx) {
+            // Pull Good Sample (index 0) and Bad Sample (index 1) from $sampleChart
+            const goodDataset = samplePayload.datasets[0] || { label: 'Good Sample', data: [] };
+            const badDataset  = samplePayload.datasets[1] || { label: 'Bad Sample', data: [] };
+
+            new Chart(sampleCtx, {
+                type: 'bar', // Base type is bar; Good Sample overrides its own type to 'line'
+                data: {
+                    labels: samplePayload.labels, // X-axis: dates
+                    datasets: [
+                        {
+                            type: 'bar', // Render Bad Sample as bars
+                            label: badDataset.label,
+                            data: badDataset.data,
+                            yAxisID: 'yBad', // Right Y-axis so smaller bad counts remain visible
+                            backgroundColor: 'rgba(229, 62, 62, 0.75)',
+                            borderColor: '#c53030',
+                            borderWidth: 1,
+                            borderRadius: 4,
+                            order: 2 // Draw bars behind the line
+                        },
+                        {
+                            type: 'line', // Render Good Sample as a line
+                            label: goodDataset.label,
+                            data: goodDataset.data,
+                            yAxisID: 'y', // Left Y-axis for Good Sample counts
+                            borderColor: '#2f855a',
+                            backgroundColor: '#2f855a',
+                            pointBackgroundColor: '#2f855a',
+                            pointRadius: 4,
+                            borderWidth: 2.5,
+                            tension: 0.25, // Smooth line curve
+                            fill: false,
+                            order: 1 // Draw line on top of bars
+                        }
+                    ]
+                },
+                options: {
+                    responsive: true,
+                    aspectRatio: 2.2, // Taller vertical chart area
+                    interaction: {
+                        mode: 'index', // Hovering a date shows both Good Sample and Bad Sample
+                        intersect: false
+                    },
+                    scales: {
+                        y: {
+                            type: 'linear',
+                            position: 'left',
+                            beginAtZero: true,
+                            title: {
+                                display: true,
+                                text: 'Good Sample Count'
+                            }
+                        },
+                        yBad: {
+                            type: 'linear',
+                            position: 'right',
+                            beginAtZero: true,
+                            grid: {
+                                drawOnChartArea: false // Avoid overlapping gridlines between left and right axes
+                            },
+                            title: {
+                                display: true,
+                                text: 'Bad Sample Count'
+                            }
+                        }
+                    }
+                }
+            });
+        }
     </script>
 @endif
 
